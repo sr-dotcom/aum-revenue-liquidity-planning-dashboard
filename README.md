@@ -101,6 +101,7 @@ aum-revenue-liquidity-planning-dashboard/
 │   └── viz/              # Visualization utilities
 ├── app/
 │   └── dashboard.py      # Streamlit application
+├── tests/                # Checks for the forecast
 ├── docs/                 # Project documentation
 ├── config/               # Configuration files
 ├── reports/
@@ -140,7 +141,8 @@ pip install -r requirements.txt
 1. **(Optional)** Run `notebooks/01_eda_sales.ipynb` – EDA only
 2. Run `notebooks/03_model_revenue_forecast.ipynb` – generates forecast artifacts
 3. Run `notebooks/04_model_liquidity_risk.ipynb` – generates liquidity artifacts
-4. Run `streamlit run app/dashboard.py` – launches dashboard
+4. Run `python tests/test_forecasting.py` – checks the forecast and the saved files
+5. Run `streamlit run app/dashboard.py` – launches dashboard
 
 > Phases 3–4 (feature engineering and macro alignment) are covered inside the modelling notebooks and documentation.
 

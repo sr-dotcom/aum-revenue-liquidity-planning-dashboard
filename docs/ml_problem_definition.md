@@ -223,9 +223,8 @@ Two scikit-learn models were trained with fixed `random_state=42` for reproducib
 
 ### Model Selection
 
-- The final model is chosen as the **ML model with lowest validation MAPE**
-- ML models typically beat the best baseline by **~10% or more** in MAPE
-- If a baseline outperforms ML, we still use the ML model for forecasting (as it can generate multi-step rolling forecasts)
+- **Gradient Boosting** makes the forecast; it is the default in `AuroraRevenueForecaster`
+- Seasonal Naive-12 and Random Forest had a lower validation MAPE; `docs/walkthrough.md` has the numbers
 
 ### Implementation
 

@@ -757,7 +757,7 @@ def page_overview():
     
     section("Model & Structure Summary")
     c1, c2 = st.columns(2, gap="medium")
-    c1.markdown(info_card("Forecasting Model", "<strong>Model:</strong> Gradient Boosting (Production)<br><strong>Validation MAPE:</strong> 8.67%<br><strong>Horizon:</strong> 12 months ahead"), unsafe_allow_html=True)
+    c1.markdown(info_card("Forecasting Model", "<strong>Model:</strong> Gradient Boosting (Production)<br><strong>Validation MAPE:</strong> 8.67% one month ahead<br><strong>Horizon:</strong> 12 months (MAPE 12.4% in 2020)"), unsafe_allow_html=True)
     c2.markdown(info_card("Liquidity Structure", f"<strong>Score:</strong> {summary['score']:.4f}<br><strong>Safe Threshold:</strong> ≥ {summary['safe_threshold']}<br><strong>Status:</strong> {summary['risk_band']}"), unsafe_allow_html=True)
 
 # =============================================================================
