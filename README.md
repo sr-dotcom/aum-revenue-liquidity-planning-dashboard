@@ -79,7 +79,7 @@ Since the sales dataset does not include invoice-level AR/AP data, the liquidity
 
 - **Cash Conversion Cycle:** DSO + DIO − DPO (45 + 60 − 40 = 65 days)  
 - **Operating Cash Flow:** revenue × (gross margin − fixed costs) = revenue × 15%  
-- **Liquidity Score:** 0.15 − (CCC / 365) × 0.2  
+- **Liquidity Score:** 0.15 − (CCC / 365) × 0.2. The assumed ratios are the same in every month, so every month scores 0.1144 and is rated At Risk. In the What-If Liquidity Planner you can change the ratios and see when the rating changes  
 - **Cash Balance (dashboard only):** starting cash + operating cash flow of every month so far  
 
 All formulas and assumptions are documented in `config/settings.yaml` and the notebooks.
