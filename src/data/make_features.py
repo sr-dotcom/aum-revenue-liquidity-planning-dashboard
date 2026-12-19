@@ -353,6 +353,9 @@ def build_forecasting_features(df_monthly: pd.DataFrame,
         # Merge on month
         df = df.merge(df_ip_copy, on='month', how='left')
         
+        # Hold the last known value where the index has no data yet
+        df['ip_value'] = df['ip_value'].ffill()
+
         # IP value change vs previous month
         df['ip_change'] = df['ip_value'].diff()
         df['ip_pct_change'] = df['ip_value'].pct_change()
@@ -365,6 +368,9 @@ def build_forecasting_features(df_monthly: pd.DataFrame,
         # Merge on month
         df = df.merge(df_msi_copy, on='month', how='left')
         
+        # Hold the last known value where the series has no data yet
+        df['msi_value'] = df['msi_value'].ffill()
+
         # MSI value change vs previous month
         df['msi_change'] = df['msi_value'].diff()
         df['msi_pct_change'] = df['msi_value'].pct_change()

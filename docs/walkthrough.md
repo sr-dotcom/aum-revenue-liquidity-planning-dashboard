@@ -15,13 +15,7 @@ Phase 5 implemented a complete revenue forecasting pipeline for Aurora Utensils 
 **Gradient Boosting Regressor** was selected as the production forecasting model.
 
 > **Why not Random Forest or Seasonal Naive-12?** 
-> Although these models achieve slightly lower validation MAPE (5.75% and 5.95% vs 8.67%), Gradient Boosting was chosen because it:
-> - Produces **smoother multi-step forecasts** (RF can be noisy in rolling predictions)
-> - Is **less prone to overfitting** on our relatively small effective training window
-> - Provides **more interpretable feature importance** for business insights
-> - Is **already integrated** as the default in `AuroraRevenueForecaster`
->
-> Seasonal Naive-12 and Random Forest serve as strong benchmarking baselines.
+> The tests below favor them: Random Forest has the lower error in all three, Seasonal Naive-12 in two. Gradient Boosting stays in use because it is the default in `AuroraRevenueForecaster` and the saved forecast comes from it. `AuroraRevenueForecaster(config, model_type='random_forest')` switches the model.
 
 | Hyperparameter | Value |
 |----------------|-------|
@@ -68,7 +62,19 @@ Phase 5 implemented a complete revenue forecasting pipeline for Aurora Utensils 
 | Moving Avg 3 | Baseline | 18.00% |
 | Moving Avg 6 | Baseline | 22.40% |
 
-> **Analysis**: The Seasonal Naive-12 baseline performs best on this validation set, confirming strong annual seasonality in the data. Random Forest slightly beats Gradient Boosting on single-step validation. For production forecasting, we retain Gradient Boosting for its stability in 12-month rolling predictions, treating Seasonal Naive-12 and RF as benchmarks.
+> **Analysis**: The Seasonal Naive-12 baseline performs best on this validation set, confirming strong annual seasonality in the data. Random Forest also beats Gradient Boosting. These errors are for one month ahead.
+
+### Twelve Months Ahead
+
+The dashboard shows a 12-month forecast, in which each month builds on the forecast months before it. Tested on 2019 and on 2020, each forecast from the sales known at the end of the year before:
+
+| Model | MAPE 2019 | MAPE 2020 |
+|-------|-----------|-----------|
+| Seasonal Naive-12 | 7.8% | 3.7% |
+| Random Forest | 4.6% | 7.6% |
+| **Gradient Boosting (production)** | **6.3%** | **12.4%** |
+
+> **Known limit**: The model learns only from 2017 and 2018, because 2019 and 2020 are kept for validation. Its forecasts stay low while revenue keeps growing: the tests came out 4% (2019) and 6% (2020) below actual revenue, and the 2021 forecast is 6% below 2020.
 
 ---
 
@@ -87,18 +93,18 @@ Phase 5 implemented a complete revenue forecasting pipeline for Aurora Utensils 
 
 | Month | Revenue Forecast (Rs.) |
 |-------|------------------------|
-| 2021-01 | 62,115,442 |
-| 2021-02 | 62,441,453 |
-| 2021-03 | 71,325,106 |
-| 2021-04 | 72,592,406 |
-| 2021-05 | 75,074,354 |
-| 2021-06 | 72,039,057 |
-| 2021-07 | 73,284,609 |
-| 2021-08 | 71,044,818 |
-| 2021-09 | 71,443,664 |
-| 2021-10 | 70,725,009 |
-| 2021-11 | 70,143,032 |
-| 2021-12 | 68,041,829 |
+| 2021-01 | 78,818,123 |
+| 2021-02 | 75,186,783 |
+| 2021-03 | 85,011,643 |
+| 2021-04 | 88,089,938 |
+| 2021-05 | 93,214,036 |
+| 2021-06 | 93,143,867 |
+| 2021-07 | 96,663,848 |
+| 2021-08 | 88,319,677 |
+| 2021-09 | 87,748,539 |
+| 2021-10 | 85,859,667 |
+| 2021-11 | 87,701,311 |
+| 2021-12 | 80,561,209 |
 
 ---
 
@@ -145,17 +151,27 @@ forecaster.save('models/revenue_forecaster.pkl')
 
 2. **Macro Features Included**: Industrial Production Index (IPMAN) and Manufacturers' Shipments (AMTMVS) are included as features. Feature importance shows these among the predictors, though lag features dominate.
 
-3. **Lag Features Critical**: Revenue lags (especially lag_1, lag_12) and rolling means are the most important features, capturing both trend and seasonality.
+3. **Last Year's Month Dominates**: `revenue_lag_12` (0.41) and `quantity_lag_12` (0.37) carry most of the model's importance. Quantity is revenue divided by the assumed price, so both hold the same signal.
 
 4. **Production-Ready**: The `AuroraRevenueForecaster` class provides a complete interface for training, saving, loading, and rolling multi-step forecasting.
 
 ---
 
-## Bug Fixed
+## Bugs Fixed
 
 During validation, discovered that `AuroraRevenueForecaster.save()` was not persisting `_df_ip` and `_df_msi`. This caused `predict()` to fail after loading a saved model when macro features were expected.
 
 **Fix**: Updated `forecasting.py` – `_df_ip` and `_df_msi` are now persisted with the model, so `predict()` works correctly after re-loading.
+
+In December 2026, found that the inputs for future months did not match the training data. `predict()` and notebook 03 each built those rows with their own code:
+
+- `quantity_lag_1` and `quantity_lag_12` were always 0.
+- The rolling windows left out the latest month.
+- Macro values from after the last sales month were used.
+
+The 2021 forecast came out 24% below 2020, mostly because of the zeros.
+
+**Fix**: Future rows now come from `build_forecasting_features()`, the function that builds the training rows, and notebook 03 uses the forecaster class. The 12-month error fell from 22% to 6% in the 2019 test and from 22% to 12% in the 2020 test. `python tests/test_forecasting.py` checks that forecast rows match training rows and that the saved files hold the current forecast.
 
 ---
 

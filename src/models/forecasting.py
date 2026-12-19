@@ -11,7 +11,7 @@ This module provides:
 import pandas as pd
 import numpy as np
 from datetime import datetime
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, Optional, Tuple
 from pathlib import Path
 import joblib
 
@@ -158,13 +158,14 @@ class AuroraRevenueForecaster:
         self.model = self._create_model()
         self.model.fit(X_train, y_train)
         
-        # Calculate validation metrics
-        y_pred = self.model.predict(X_valid)
-        self._validation_metrics = {
-            'MAE': mean_absolute_error(y_valid, y_pred),
-            'RMSE': np.sqrt(mean_squared_error(y_valid, y_pred)),
-            'MAPE': np.mean(np.abs((y_valid - y_pred) / y_valid.replace(0, np.nan))) * 100
-        }
+        # Calculate validation metrics, if there are months to validate on
+        if len(valid_df) > 0:
+            y_pred = self.model.predict(X_valid)
+            self._validation_metrics = {
+                'MAE': mean_absolute_error(y_valid, y_pred),
+                'RMSE': np.sqrt(mean_squared_error(y_valid, y_pred)),
+                'MAPE': np.mean(np.abs((y_valid - y_pred) / y_valid.replace(0, np.nan))) * 100
+            }
         
         self.is_fitted = True
         return self
@@ -195,101 +196,34 @@ class AuroraRevenueForecaster:
         if n_months is None:
             n_months = self.horizon
         
-        # Use provided future macro data or fall back to stored historical
-        df_ip = df_ip_future if df_ip_future is not None else self._df_ip
-        df_msi = df_msi_future if df_msi_future is not None else self._df_msi
-        
-        # Get last date from history
-        last_date = self._history['month'].max()
-        
-        # Generate predictions
-        future_predictions = []
-        all_revenue = list(self._history['revenue'].values)
-        
-        for i in range(n_months):
-            next_month = last_date + pd.DateOffset(months=i+1)
-            
-            # Create feature row
-            row = self._create_future_features(next_month, all_revenue, df_ip, df_msi)
-            
-            # Make prediction
-            X_future = pd.DataFrame([row])[self.feature_cols]
-            pred = self.model.predict(X_future)[0]
-            
-            # Store prediction
-            future_predictions.append({
-                'month': next_month,
-                'revenue_forecast': pred
-            })
-            
-            # Add to revenue history for next iteration
-            all_revenue.append(pred)
-        
-        return pd.DataFrame(future_predictions)
-    
-    def _create_future_features(self, next_month, all_revenue: List[float],
-                                df_ip: pd.DataFrame, df_msi: pd.DataFrame) -> Dict:
-        """Create feature dictionary for a future month."""
-        row = {
-            'year': next_month.year,
-            'month_num': next_month.month,
-            'quarter': (next_month.month - 1) // 3 + 1,
-            'is_year_end': 1 if next_month.month == 12 else 0,
-            'is_year_start': 1 if next_month.month == 1 else 0,
-            'is_quarter_end': 1 if next_month.month in [3, 6, 9, 12] else 0,
-            'month_sin': np.sin(2 * np.pi * next_month.month / 12),
-            'month_cos': np.cos(2 * np.pi * next_month.month / 12),
-        }
-        
-        # Lag features
-        row['revenue_lag_1'] = all_revenue[-1] if len(all_revenue) >= 1 else np.nan
-        row['revenue_lag_3'] = all_revenue[-3] if len(all_revenue) >= 3 else np.nan
-        row['revenue_lag_6'] = all_revenue[-6] if len(all_revenue) >= 6 else np.nan
-        row['revenue_lag_12'] = all_revenue[-12] if len(all_revenue) >= 12 else np.nan
-        
-        # Rolling features
-        if len(all_revenue) >= 4:
-            row['revenue_roll_mean_3'] = np.mean(all_revenue[-4:-1])
-            row['revenue_roll_std_3'] = np.std(all_revenue[-4:-1])
-        else:
-            row['revenue_roll_mean_3'] = np.nan
-            row['revenue_roll_std_3'] = np.nan
-            
-        if len(all_revenue) >= 7:
-            row['revenue_roll_mean_6'] = np.mean(all_revenue[-7:-1])
-            row['revenue_roll_std_6'] = np.std(all_revenue[-7:-1])
-        else:
-            row['revenue_roll_mean_6'] = np.nan
-            row['revenue_roll_std_6'] = np.nan
-            
-        if len(all_revenue) >= 13:
-            row['revenue_roll_mean_12'] = np.mean(all_revenue[-13:-1])
-        else:
-            row['revenue_roll_mean_12'] = np.nan
-        
-        # Quantity features (use average from history)
-        if 'quantity_lag_1' in self.feature_cols:
-            avg_qty = self._history['total_quantity'].mean() if 'total_quantity' in self._history.columns else 0
-            row['quantity_lag_1'] = avg_qty
-            row['quantity_lag_12'] = avg_qty
-        
-        # Macro features
-        if df_ip is not None and 'ip_value' in self.feature_cols:
-            mask = df_ip['date'] <= next_month
-            last_ip = df_ip[mask].iloc[-1] if mask.any() else df_ip.iloc[-1]
-            row['ip_value'] = last_ip['ip_value']
-            row['ip_change'] = 0
-            row['ip_pct_change'] = 0
-            
-        if df_msi is not None and 'msi_value' in self.feature_cols:
-            mask = df_msi['date'] <= next_month
-            last_msi = df_msi[mask].iloc[-1] if mask.any() else df_msi.iloc[-1]
-            row['msi_value'] = last_msi['msi_value']
-            row['msi_change'] = 0
-            row['msi_pct_change'] = 0
-        
-        return row
-    
+        # Macro values after the last sales month are unknown unless the caller supplies them
+        last_month = self._history['month'].max()
+
+        def known(df, df_future):
+            return None if df is None else pd.concat([df[df['date'] <= last_month], df_future])
+
+        df_ip = known(self._df_ip, df_ip_future)
+        df_msi = known(self._df_msi, df_msi_future)
+
+        # Revenue is units x one assumed price, so forecast units follow from forecast revenue
+        has_quantity = 'quantity_lag_1' in self.feature_cols
+        if has_quantity:
+            units_per_rupee = self._history['quantity_lag_1'].sum() / self._history['revenue_lag_1'].sum()
+
+        # Future rows are built by the same function as the training rows.
+        # Each forecast joins the history before the next month is built.
+        months = [last_month + pd.DateOffset(months=i + 1) for i in range(n_months)]
+        rows = pd.concat([self._history[['month', 'revenue']], pd.DataFrame({'month': months})],
+                         ignore_index=True)
+        for i in rows.index[len(self._history):]:
+            if has_quantity:
+                rows['total_quantity'] = rows['revenue'] * units_per_rupee
+            features = self._build_features(rows, df_ip, df_msi)
+            rows.loc[i, 'revenue'] = self.model.predict(features.loc[[i], self.feature_cols])[0]
+
+        forecast = rows.loc[len(self._history):, ['month', 'revenue']].reset_index(drop=True)
+        return forecast.rename(columns={'revenue': 'revenue_forecast'})
+
     def get_validation_metrics(self) -> Dict[str, float]:
         """Get validation metrics from training."""
         if self._validation_metrics is None:
