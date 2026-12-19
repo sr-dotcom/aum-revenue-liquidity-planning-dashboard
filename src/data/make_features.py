@@ -11,7 +11,7 @@ This module contains functions for:
 
 DATA POLICY:
 - We do NOT generate synthetic historical rows
-- All feature engineering is based on aggregations, joins, and formulas over real observed periods
+- All feature engineering is based on aggregations, joins, and formulas over the observed periods
 - Months not present in original data are NOT forward-filled or fabricated
 - Working capital metrics are derived using transparent formulas and documented ratios
 """
@@ -124,7 +124,7 @@ def merge_with_macro(df_sales_monthly: pd.DataFrame,
     
     Notes
     -----
-    - Only months present in the REAL sales data are kept
+    - Only months present in the sales data are kept
     - No synthetic months are forward-filled
     - Missing macro values for existing sales months are left as NaN
     """
@@ -200,7 +200,7 @@ def create_lag_features(df: pd.DataFrame, target_col: str,
     
     Notes
     -----
-    - Lagged values are computed from real observed data only
+    - Lagged values are computed from observed data only
     - NaN values at the beginning (where lag is not available) are preserved
     """
     df = df.copy()
@@ -280,7 +280,7 @@ def build_forecasting_features(df_monthly: pd.DataFrame,
     
     Notes
     -----
-    - Only uses past information to avoid data leakage
+    - Lags and rolling windows use only past months; macro values are from the same month
     - NaN values at the beginning (where lags not available) are preserved
     - Macro features are merged on year-month
     """

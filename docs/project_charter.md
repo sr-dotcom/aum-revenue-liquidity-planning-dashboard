@@ -15,7 +15,7 @@ Poor liquidity planning can result in missed growth opportunities, supplier rela
 
 ## Data Foundation
 
-This project uses a **real utensil manufacturing sales dataset** from Kaggle as the core transaction history for Aurora Utensils Manufacturing. The dataset contains several years of transaction-level sales data including dates, products, regions/customers, quantities, and revenue amounts.
+This project uses a **public utensil sales dataset** from Kaggle as the sales history of Aurora Utensils Manufacturing. The dataset holds units sold per day, store and item, but no prices.
 
 We supplement this with macroeconomic and industry data from FRED and U.S. Census sources to provide context for forecasting and scenario analysis.
 
@@ -39,7 +39,7 @@ We supplement this with macroeconomic and industry data from FRED and U.S. Censu
 
 ### In Scope
 - Revenue/demand forecasting using time-series and ML regression models
-- Derivation of working capital metrics from real revenue data and realistic ratio assumptions
+- Derivation of working capital metrics from the revenue data and realistic ratio assumptions
 - Multi-class classification for liquidity risk assessment
 - Exploratory data analysis of sales patterns and macro correlations
 - Interactive dashboard for visualization and scenario planning
@@ -69,18 +69,18 @@ We supplement this with macroeconomic and industry data from FRED and U.S. Censu
 ## Assumptions and Limitations
 
 ### Data Assumptions
-1. We use a **real utensil manufacturing sales dataset** from Kaggle as Aurora's historical transaction data
-2. The dataset represents transaction-level sales (date, product, region/customer, quantity, revenue)
-3. We supplement with real macroeconomic data from FRED (Industrial Production Index, Manufacturers' Sales & Inventories)
+1. We use a **public utensil sales dataset** from Kaggle as Aurora's sales history
+2. The dataset holds units sold per day, store and item; it has no prices
+3. We supplement with real macroeconomic data from FRED (Industrial Production Index, Manufacturers' Shipments)
 
 ### Working Capital Derivation
 1. **We do NOT have invoice-level AR/AP data** from the sales dataset
-2. Working-capital and liquidity metrics (Accounts Receivable, Accounts Payable, Inventory, Cash) are **derived by applying realistic financial ratios** from industry data to the real sales history
+2. Working-capital and liquidity metrics (Accounts Receivable, Accounts Payable, Inventory, Cash) are **derived by applying realistic financial ratios** from industry data to the sales history
 3. Initial ratio assumptions (DSO ~45 days, DPO ~40 days, Inventory Days ~60, Gross Margin ~30%) are based on manufacturing industry benchmarks and can be refined using SEC financial statement data
 
-### No Synthetic Data Rule
-> **Critical**: We follow a strict "no synthetic transactional data" rule:
-> - All base transactional records come from real public datasets
+### Data Rule
+> We do not make up sales ourselves:
+> - All base records come from public datasets
 > - We may clean, aggregate, join, and derive new columns
 > - We do NOT fabricate new orders, customers, or time periods not present in the original data
 > - Derived metrics use transparent formulas applied to real-world ratios
@@ -98,7 +98,7 @@ This section summarizes the Phase 5 implementation of revenue forecasting.
 
 - **Target**: Monthly revenue of Aurora Utensils Manufacturing (AUM), derived from quantity × assumed unit price (₹250)
 - **Horizon**: 12-month ahead forecast (rolling, starting from end of historical data)
-- **Method**: Gradient Boosting (or Random Forest) on engineered time-series and macro features
+- **Method**: Gradient Boosting on engineered time-series and macro features (Random Forest was tested too). The model learns growth over the same month of last year
   - Time-based features: year, month, quarter, is_year_end, is_quarter_end
   - Seasonality: sine/cosine encoding of month
   - Lag features: revenue_lag_1, revenue_lag_3, revenue_lag_6, revenue_lag_12
@@ -107,6 +107,7 @@ This section summarizes the Phase 5 implementation of revenue forecasting.
 - **Validation**: 
   - Train: 2016–2018 (36 months, minus initial lag window)
   - Validation: 2019–2020 (24 months)
+  - The model in use is then trained on 2017–2020 (48 months)
   - Comparison against Naive-1, Seasonal Naive-12, and Moving Average baselines
 - **Key Outputs**:
   - Forecast CSV: `data/interim/revenue_forecast_12m.csv`

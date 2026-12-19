@@ -10,7 +10,7 @@ This module contains minimal, clean loader functions that:
 - Return cleaned raw DataFrames for further processing
 
 Data Policy:
-- All loaders read from REAL public datasets only
+- All loaders read from public datasets only
 - No synthetic data generation occurs in this module
 - Transformations are limited to type casting and basic cleaning
 """
@@ -104,7 +104,7 @@ def load_sales_data(config: Dict[str, Any]) -> pd.DataFrame:
     -----
     - This function does NOT filter or aggregate data
     - Only basic cleaning is performed (drop completely empty rows)
-    - All original rows from the real dataset are preserved
+    - All original rows from the dataset are preserved
     - Revenue is DERIVED using transparent formula: quantity * assumed_unit_price
     
     Example

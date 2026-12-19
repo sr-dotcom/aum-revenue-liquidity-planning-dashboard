@@ -159,7 +159,7 @@ models:
     train_test_split: 0.8
     
     # Default model type
-    default_model: "sarima"
+    default_model: "gradient_boosting"
   
   liquidity_classification:
     # Default classifier
