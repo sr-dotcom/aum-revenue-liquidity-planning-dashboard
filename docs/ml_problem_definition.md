@@ -2,7 +2,7 @@
 
 This document defines the machine learning problems for the AUM Forecasting & Liquidity Planning project.
 
-> **Data Source**: All models are trained on a real utensil manufacturing sales dataset from Kaggle, supplemented with macroeconomic data from FRED.
+> **Data Source**: All models are trained on a public utensil sales dataset from Kaggle, supplemented with macroeconomic data from FRED.
 
 ---
 
@@ -16,14 +16,15 @@ This document defines the machine learning problems for the AUM Forecasting & Li
 
 ### Target Variable
 - **Monthly Revenue** – aggregated from the utensil manufacturing sales dataset
-- Units: Currency (original currency from dataset)
-- Granularity: Monthly (aggregated from transaction-level data)
+- Units: Indian rupees (units sold × an assumed price of ₹250)
+- Granularity: Monthly (aggregated from daily data)
+- The models learn its growth over the same month of last year
 
 ### Data Source
 The target is derived by:
-1. Loading the transaction-level utensil sales dataset
+1. Loading the utensil sales dataset (units per day, store and item)
 2. Parsing the date column and extracting year-month
-3. Summing revenue/sales_amount for each month
+3. Multiplying units by the assumed price and summing for each month
 4. No synthetic months are added – only months present in the original data
 
 ### Feature Ideas
@@ -40,7 +41,7 @@ The target is derived by:
 ### Candidate Models
 1. **Baseline**: Naive (last value), Seasonal Naive
 2. **Statistical**: SARIMA, Exponential Smoothing (Holt-Winters)
-3. **ML-based**: Gradient Boosting Regressor (XGBoost, LightGBM)
+3. **ML-based**: Random Forest and Gradient Boosting (scikit-learn)
 4. **Optional**: Prophet (if complex seasonality patterns exist)
 
 ### Evaluation Metrics
@@ -73,7 +74,7 @@ The target is derived by:
 > **Important**: The sales dataset does not include invoice-level AR/AP data.
 
 The target label is derived from **simulated cash balances** built on top of:
-1. **Real sales series** from the utensil manufacturing dataset
+1. **Monthly sales** from the utensil dataset
 2. **Working-capital parameters** based on industry benchmarks:
    - DSO (Days Sales Outstanding) → estimates Accounts Receivable
    - DPO (Days Payable Outstanding) → estimates Accounts Payable
@@ -162,9 +163,8 @@ Cash balance is then simulated monthly, and thresholds are applied to classify r
 
 | Problem | Type | Target | Data Source | Priority |
 |---------|------|--------|-------------|----------|
-| Revenue Forecasting | Time-Series Regression | Monthly Revenue | Real sales aggregated monthly | **Core** |
+| Revenue Forecasting | Time-Series Regression | Monthly Revenue | Sales aggregated monthly | **Core** |
 | Liquidity Risk Classification | Multi-Class Classification | Risk Level (Safe/At_Risk/Critical) | Derived from simulated cash balance | **Core** |
-| Segmentation | Unsupervised Clustering | Cluster ID | Real transaction data | Optional |
 
 ---
 
@@ -223,8 +223,9 @@ Two scikit-learn models were trained with fixed `random_state=42` for reproducib
 
 ### Model Selection
 
-- **Gradient Boosting** makes the forecast; it is the default in `AuroraRevenueForecaster`
-- Seasonal Naive-12 and Random Forest had a lower validation MAPE; `docs/walkthrough.md` has the numbers
+- **Gradient Boosting** makes the forecast; it is the default in `AuroraRevenueForecaster` and learns from 2017 to 2020 (2016 only supplies last year's values)
+- It learns growth over the same month of last year and turns it back into revenue, because trees cannot forecast above the highest value they have learned from
+- It has a lower average error over 12 months than Random Forest, but simple growth rules do about as well; `docs/walkthrough.md` has the numbers
 
 ### Implementation
 
@@ -296,7 +297,7 @@ This section documents how Phase 8 extends the project without changing the core
 
 | Layer | Phase | Nature | Changes in Phase 8 |
 |-------|-------|--------|-------------------|
-| **Predictive Modelling** | 5 | ML-based | None – Gradient Boosting model unchanged |
+| **Predictive Modelling** | 5 | ML-based | None – forecasting model unchanged |
 | **Risk Classification** | 6 | Rule-based | None – thresholds and formula unchanged |
 | **Planning & Scenarios** | 8 | UI-only | New interactive tools added |
 
@@ -314,6 +315,6 @@ Liquidity risk classification (Problem 2) is a **rule-based layer** that applies
 
 3. **Revenue Scenario Overlays**: Base, Optimistic (+10%), and Pessimistic (-10%) scenarios provide simple demand shock analysis on the forecast tab.
 
-> **Important**: These planning features do not modify the underlying ML model or stored CSVs. They operate purely in the dashboard UI layer, allowing interactive exploration while preserving the original Phase 5/6 outputs for grading purposes.
+> **Important**: These planning features do not modify the underlying ML model or stored CSVs. They work only in the dashboard and leave the saved forecast and liquidity files as they are.
 
 

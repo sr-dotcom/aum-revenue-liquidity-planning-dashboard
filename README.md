@@ -6,9 +6,11 @@ The dashboard is deployed on Streamlit Cloud and can be accessed here:
 
 👉 https://aum-revenue-liquidity-planning-dashboard.streamlit.app/
 
+The free host puts the app to sleep after 12 hours without visitors. If you see its sleeping page, press the button there. The app is back in about a minute.
+
 ## Project Overview
 
-This project simulates **Aurora Utensils Manufacturing (AUM)**, a mid-size stainless-steel utensils and kitchenware manufacturer, to build a comprehensive **forecasting and liquidity planning system**. We use a real utensil manufacturing sales dataset from Kaggle as Aurora's transaction history, supplemented with macroeconomic data from FRED and U.S. Census sources.
+This project simulates **Aurora Utensils Manufacturing (AUM)**, a mid-size stainless-steel utensils and kitchenware manufacturer, to build a comprehensive **forecasting and liquidity planning system**. Aurora's sales history is a public utensil sales dataset from Kaggle. It is demo data, not the sales of a real company (see `docs/data_inventory.md`), and it holds units but no prices, so revenue is units × an assumed price of ₹250. Macroeconomic data comes from FRED and U.S. Census sources.
 
 ## About Aurora Utensils Manufacturing (AUM)
 
@@ -31,8 +33,11 @@ Aurora Utensils Manufacturing is a fictional mid-size company operating in the c
 | Problem                         | Type                     | Description                                                                 |
 |---------------------------------|--------------------------|-----------------------------------------------------------------------------|
 | Revenue Forecasting             | Time-Series Regression   | Predict monthly/quarterly revenue using historical sales and macro indicators |
-| Liquidity Risk Classification   | Multi-Class Classification | Classify liquidity health into Safe / At Risk / Critical categories          |
-| Customer/Product Segmentation (Optional) | Unsupervised Clustering | Segment customers or products for targeted analysis                          |
+| Liquidity Risk Classification   | Rules, no ML             | Classify liquidity health into Safe / At Risk / Critical from a score         |
+
+## Forecast Accuracy
+
+Gradient Boosting makes the 12-month forecast. It learns how much each month grew over the same month of the year before. In tests on 2019 and 2020, each from the sales known at the end of the year before, its average error (MAPE) was 3.5%. Repeating the year before gave 5.7%. Simple growth rules did about as well as the model: 4.1% with last year's growth added, 3.0% with the compound yearly growth so far (CAGR) added. Two test years are few, and the method was chosen with their results in view. `docs/walkthrough.md` has the scores of all models and the limits.
 
 ## Phase 8 Planning Features
 
@@ -42,7 +47,7 @@ Aurora Utensils Manufacturing is a fictional mid-size company operating in the c
 | Cash Buffer & Covenant Simulation | Simulate 72-month cash balance trajectory with scenario multipliers         |
 | Revenue Scenarios               | Apply Base / Optimistic (+10%) / Pessimistic (−10%) to forecasted months    |
 
-> **Note:** Phase 8 is a pure planning/UI layer – Phase 5/6 data artifacts remain unchanged for grading and reproducibility.
+> **Note:** Phase 8 is a pure planning/UI layer – Phase 5/6 data artifacts are not changed by it.
 
 ---
 
@@ -52,13 +57,13 @@ Aurora Utensils Manufacturing is a fictional mid-size company operating in the c
 
 ### Raw Data Sources
 
-- **Core Sales Data:** Real utensil manufacturing sales dataset from Kaggle (transaction-level)  
-- **Macro Data:** Industrial Production Index and Manufacturers' Sales & Inventories from FRED  
+- **Core Sales Data:** Utensil sales dataset from Kaggle (units sold per day, store and item)  
+- **Macro Data:** Industrial Production Index and Manufacturers' Shipments from FRED  
 
 ### What We DO
 
-- ✅ Use only real public datasets as raw inputs  
-- ✅ Clean, aggregate, and join tables from real sources  
+- ✅ Use only public datasets as raw inputs  
+- ✅ Clean, aggregate, and join tables from these sources  
 - ✅ Derive new columns using transparent formulas (e.g., DSO, DPO, cash balance)  
 - ✅ Apply industry-standard financial ratios to simulate working capital  
 
@@ -70,12 +75,12 @@ Aurora Utensils Manufacturing is a fictional mid-size company operating in the c
 
 ### Liquidity Variable Derivation
 
-Since the sales dataset does not include invoice-level AR/AP data, liquidity variables are derived using:
+Since the sales dataset does not include invoice-level AR/AP data, the liquidity figures use assumed ratios:
 
-- **DSO (Days Sales Outstanding):** Applied to revenue to estimate Accounts Receivable  
-- **DPO (Days Payable Outstanding):** Applied to COGS to estimate Accounts Payable  
-- **DIO (Days Inventory Outstanding) / Inventory Days:** Applied to COGS to estimate inventory balance  
-- **Cash Balance:** Calculated from cash inflows/outflows based on the above metrics  
+- **Cash Conversion Cycle:** DSO + DIO − DPO (45 + 60 − 40 = 65 days)  
+- **Operating Cash Flow:** revenue × (gross margin − fixed costs) = revenue × 15%  
+- **Liquidity Score:** 0.15 − (CCC / 365) × 0.2  
+- **Cash Balance (dashboard only):** starting cash + operating cash flow of every month so far  
 
 All formulas and assumptions are documented in `config/settings.yaml` and the notebooks.
 
@@ -108,7 +113,6 @@ aum-revenue-liquidity-planning-dashboard/
 │   └── figures/          # Exported charts and figures
 ├── README.md
 └── requirements.txt
-<<<<<<< HEAD
 ```
 
 ## Getting Started
@@ -118,7 +122,7 @@ aum-revenue-liquidity-planning-dashboard/
 - Python 3.10+
 - pip or conda
 
-Tested with: Python 3.10 on Windows 11, 8 GB RAM
+Tested with Python 3.12, scikit-learn 1.10 and pandas 3.1 on Windows 11. The saved model file opens only with scikit-learn 1.10 and pandas 3 (Python 3.12 or newer); with older versions, run notebook 03 first.
 
 ### Installation
 
@@ -170,9 +174,6 @@ streamlit run app/dashboard.py
 The app will open at http://localhost:8501.
 
 Phase 8 planning features (What‑If sliders, cash buffer simulation, and scenario selectors) are available on the Revenue Forecast and Liquidity Risk tabs after you generate the Phase 5/6 artifacts.
-- **🎯 Liquidity Risk** – Structural analysis, What-If planner, and cash simulation
-
-**Phase 8 Planning:** After generating the Phase 5/6 artifacts, open the dashboard and experiment with What-If sliders on the Liquidity tab and scenario selectors on both Revenue and Liquidity tabs.
 
 ## Project Workflow
 

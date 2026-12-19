@@ -276,7 +276,7 @@ st.markdown("""
         background: #16202a;
         border: 1px solid #2f3336;
         border-radius: 16px;
-        padding: 24px 28px;
+        padding: 16px clamp(16px, 2vw, 28px);
         width: 100%;
         height: 140px;
         min-height: 140px;
@@ -302,7 +302,7 @@ st.markdown("""
         margin-bottom: 12px;
     }
     .kpi-value {
-        font-size: 32px;
+        font-size: clamp(20px, 2.3vw, 32px);
         font-weight: 700;
         color: #ffffff !important;
         line-height: 1.1;
@@ -421,12 +421,10 @@ st.markdown("""
     }
     
     /* Chart container */
-    .chart-box {
+    [data-testid="stPlotlyChart"] {
         background: #16202a;
-        border: 1px solid #2f3336;
+        box-shadow: inset 0 0 0 1px #2f3336;
         border-radius: 16px;
-        padding: 24px;
-        margin: 24px 0;
     }
     
     /* ==========================================================
@@ -527,7 +525,7 @@ st.markdown("""
         flex-wrap: wrap !important;
     }
     
-    .stRadio label[data-baseweb="radio"] {
+    .stRadio label:has(input) {
         background: #1d2a3a !important;
         border: 2px solid #3b4a5a !important;
         border-radius: 12px !important;
@@ -537,18 +535,19 @@ st.markdown("""
         transition: all 0.2s ease !important;
     }
     
-    .stRadio label[data-baseweb="radio"]:hover {
+    .stRadio label:has(input):hover {
         background: #2a3a4a !important;
         border-color: #1da1f2 !important;
     }
     
-    .stRadio label[data-baseweb="radio"][data-checked="true"] {
+    .stRadio label:has(input:checked) {
         background: #1da1f2 !important;
         border-color: #1da1f2 !important;
     }
     
     /* Hide the radio circle */
-    .stRadio label[data-baseweb="radio"] > div:first-child {
+    .stRadio label[data-baseweb="radio"] > div:first-child,
+    .stRadio [data-testid="stRadioOption"] > div > div:first-child {
         display: none !important;
     }
     
@@ -751,13 +750,11 @@ def page_overview():
                              line=dict(color='#8b5cf6', width=2, dash='dash'), marker=dict(size=5)))
     fig.update_layout(**chart_layout(), height=360, hovermode="x unified")
     
-    st.markdown('<div class="chart-box">', unsafe_allow_html=True)
-    st.plotly_chart(fig, use_container_width=True)
-    st.markdown('</div>', unsafe_allow_html=True)
+    st.plotly_chart(fig)
     
     section("Model & Structure Summary")
     c1, c2 = st.columns(2, gap="medium")
-    c1.markdown(info_card("Forecasting Model", "<strong>Model:</strong> Gradient Boosting (Production)<br><strong>Validation MAPE:</strong> 8.67% one month ahead<br><strong>Horizon:</strong> 12 months (MAPE 12.4% in 2020)"), unsafe_allow_html=True)
+    c1.markdown(info_card("Forecasting Model", "<strong>Model:</strong> Gradient Boosting<br><strong>Horizon:</strong> 12 months<br><strong>Error (MAPE):</strong> 3.5% on average in tests on 2019 and 2020"), unsafe_allow_html=True)
     c2.markdown(info_card("Liquidity Structure", f"<strong>Score:</strong> {summary['score']:.4f}<br><strong>Safe Threshold:</strong> ≥ {summary['safe_threshold']}<br><strong>Status:</strong> {summary['risk_band']}"), unsafe_allow_html=True)
 
 # =============================================================================
@@ -839,9 +836,7 @@ def page_forecast():
     
     fig.update_layout(**chart_layout(), height=360, hovermode="x unified")
     
-    st.markdown('<div class="chart-box">', unsafe_allow_html=True)
-    st.plotly_chart(fig, use_container_width=True)
-    st.markdown('</div>', unsafe_allow_html=True)
+    st.plotly_chart(fig)
     
     section("Forecast Details")
     
@@ -862,9 +857,9 @@ def page_forecast():
     tbl['YoY (Base)'] = yoy
     
     if factor != 1.0:
-        st.dataframe(tbl[['Month', 'Base Revenue', 'Scenario Revenue', 'YoY (Base)']], use_container_width=True, hide_index=True)
+        st.dataframe(tbl[['Month', 'Base Revenue', 'Scenario Revenue', 'YoY (Base)']], hide_index=True)
     else:
-        st.dataframe(tbl[['Month', 'Base Revenue', 'YoY (Base)']], use_container_width=True, hide_index=True)
+        st.dataframe(tbl[['Month', 'Base Revenue', 'YoY (Base)']], hide_index=True)
     
     csv = get_forecast_csv_bytes()
     if csv:
@@ -1094,7 +1089,7 @@ def page_liquidity():
         line_dash="dash", 
         line_color="#ef4444", 
         annotation_text="Covenant", 
-        annotation_position="right"
+        annotation_position="top left"
     )
     
     # Highlight breaches
@@ -1113,9 +1108,7 @@ def page_liquidity():
         yaxis_title="Cash Balance (₹ Cr)"
     )
     
-    st.markdown('<div class="chart-box">', unsafe_allow_html=True)
-    st.plotly_chart(fig_cash, use_container_width=True)
-    st.markdown('</div>', unsafe_allow_html=True)
+    st.plotly_chart(fig_cash)
     
     # Breach summary
     breach_count = df_sim['below_covenant'].sum()
@@ -1139,9 +1132,7 @@ def page_liquidity():
     fig.add_trace(go.Bar(x=fc['year_month'], y=fc['operating_cash_flow'], name='Forecast', marker_color='#8b5cf6'))
     fig.update_layout(**chart_layout(), height=320, barmode='relative')
     
-    st.markdown('<div class="chart-box">', unsafe_allow_html=True)
-    st.plotly_chart(fig, use_container_width=True)
-    st.markdown('</div>', unsafe_allow_html=True)
+    st.plotly_chart(fig)
     
     # =========================================================================
     # Classification Table (existing)
@@ -1169,7 +1160,7 @@ def page_liquidity():
         tbl['Score'] = tbl['adjusted_liquidity_score'].apply(lambda x: f"{x:.4f}")
         tbl['Risk'] = tbl['liquidity_risk_label']
         tbl['Type'] = tbl['is_forecast'].apply(lambda x: 'Forecast' if x else 'Historical')
-        st.dataframe(tbl[['Month', 'Revenue', 'Cash Flow', 'Score', 'Risk', 'Type']], use_container_width=True, hide_index=True, height=300)
+        st.dataframe(tbl[['Month', 'Revenue', 'Cash Flow', 'Score', 'Risk', 'Type']], hide_index=True, height=300)
     
     csv = get_liquidity_csv_bytes()
     if csv:
@@ -1192,9 +1183,8 @@ def page_liquidity():
         f"Risk Band: {summary['risk_band']}"
     ]), unsafe_allow_html=True)
     c2.markdown(insight("Recommendations", [
-        f"CCC of {summary['ccc_days']:.0f}d exceeds optimal; aim for ≤37d",
-        "Reduce DSO by 10–15 days to speed collections",
-        "Alternative: Increase gross margin to ~35%",
+        "Safe needs a gross margin of about 34% at today's costs and CCC",
+        f"A shorter CCC ({summary['ccc_days']:.0f}d today) alone reaches Safe only at 0 days",
         "Use What-If Planner to test improvements"
     ]), unsafe_allow_html=True)
 
@@ -1209,4 +1199,4 @@ elif page == "Revenue Forecast":
 elif page == "Liquidity Risk":
     page_liquidity()
 
-st.markdown(f'<div class="footer">Aurora Utensils Manufacturing · Executive Dashboard · Phase 8 · {datetime.now().strftime("%Y-%m-%d %H:%M")}</div>', unsafe_allow_html=True)
+st.markdown(f'<div class="footer">Aurora is a fictional company with demo data · Revenue = units sold × an assumed price of ₹250 · {datetime.now().strftime("%Y-%m-%d %H:%M")}</div>', unsafe_allow_html=True)

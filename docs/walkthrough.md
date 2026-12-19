@@ -12,10 +12,12 @@ Phase 5 implemented a complete revenue forecasting pipeline for Aurora Utensils 
 
 ### Selected Model
 
-**Gradient Boosting Regressor** was selected as the production forecasting model.
+**Gradient Boosting Regressor** makes the forecast. It learns from the 48 months of 2017 to 2020; 2016 only supplies last year's values.
 
-> **Why not Random Forest or Seasonal Naive-12?** 
-> The tests below favor them: Random Forest has the lower error in all three, Seasonal Naive-12 in two. Gradient Boosting stays in use because it is the default in `AuroraRevenueForecaster` and the saved forecast comes from it. `AuroraRevenueForecaster(config, model_type='random_forest')` switches the model.
+> **What it learns**: growth, which is the revenue of a month divided by the revenue of the same month of the year before. The forecast is this growth × last year's month. Trees cannot forecast above the highest value they have learned from. Revenue grows every year, so a model of revenue itself cuts off the summer peak, while growth stays in the same range.
+
+> **Why Gradient Boosting?** 
+> It has a lower average error over 12 months than Random Forest in the tests below: 3.5% against 3.9%. It does not beat every simple rule: last year's month × the compound yearly growth so far (CAGR) has 3.0%. `AuroraRevenueForecaster(config, model_type='random_forest')` switches the model.
 
 | Hyperparameter | Value |
 |----------------|-------|
@@ -45,36 +47,38 @@ Phase 5 implemented a complete revenue forecasting pipeline for Aurora Utensils 
 
 | Metric | Value |
 |--------|-------|
-| **MAE** | Rs. 7,507,979 |
-| **RMSE** | Rs. 8,417,133 |
-| **MAPE** | 8.67% |
+| **MAE** | Rs. 2,850,675 |
+| **RMSE** | Rs. 3,249,209 |
+| **MAPE** | 3.17% |
 
-> **Scale Context**: Typical monthly revenue is Rs.60–90M, so an MAE of ~Rs.7.5M corresponds to roughly 8-10% error on average.
+> **Scale Context**: The average month in 2019 and 2020 had a revenue of Rs. 90.5M, so an MAE of Rs. 2.9M is roughly 3% of a month.
 
 ### All Model Comparison
 
 | Model | Type | MAPE |
 |-------|------|------|
+| Random Forest | ML | 3.03% |
+| **Gradient Boosting (in use)** | ML | **3.17%** |
 | Seasonal Naive-12 | Baseline | 5.75% |
-| Random Forest | ML | 5.95% |
-| **Gradient Boosting (production)** | ML | **8.67%** |
 | Naive-1 | Baseline | 10.79% |
 | Moving Avg 3 | Baseline | 18.00% |
 | Moving Avg 6 | Baseline | 22.40% |
 
-> **Analysis**: The Seasonal Naive-12 baseline performs best on this validation set, confirming strong annual seasonality in the data. Random Forest also beats Gradient Boosting. These errors are for one month ahead.
+> **Analysis**: These errors are for one month ahead, from models trained on 2017 and 2018. A rule without machine learning is better here: last year's month × the growth of the last 12 months over the 12 months before them has an error of 2.3%.
 
 ### Twelve Months Ahead
 
-The dashboard shows a 12-month forecast, in which each month builds on the forecast months before it. Tested on 2019 and on 2020, each forecast from the sales known at the end of the year before:
+The dashboard shows a 12-month forecast, in which each month builds on the forecast months before it. Tested on 2019 and on 2020, each forecast from the sales known at the end of the year before. The model for 2020 has therefore also learned from 2019, unlike in the table above:
 
-| Model | MAPE 2019 | MAPE 2020 |
-|-------|-----------|-----------|
-| Seasonal Naive-12 | 7.8% | 3.7% |
-| Random Forest | 4.6% | 7.6% |
-| **Gradient Boosting (production)** | **6.3%** | **12.4%** |
+| Model | MAPE 2019 | MAPE 2020 | Average |
+|-------|-----------|-----------|---------|
+| Last year's month × CAGR of all known years | 1.0% | 5.1% | 3.0% |
+| **Gradient Boosting (in use)** | **3.3%** | **3.6%** | **3.5%** |
+| Random Forest | 3.6% | 4.2% | 3.9% |
+| Last year's month × last year's growth | 3.7% | 4.4% | 4.1% |
+| Seasonal Naive-12 | 7.8% | 3.7% | 5.7% |
 
-> **Known limit**: The model learns only from 2017 and 2018, because 2019 and 2020 are kept for validation. Its forecasts stay low while revenue keeps growing: the tests came out 4% (2019) and 6% (2020) below actual revenue, and the 2021 forecast is 6% below 2020.
+> **Known limits**: There are only two test years, and the method was chosen with their results in view. The 2019 forecast came out 3% below actual revenue, the 2020 forecast 4% above. The model has seen only four yearly growth rates (15%, 4%, 8% and 4%), so a year that grows differently will surprise it. The random seed moves the average by less than 0.2 points (60 seeds). Over 13 overlapping years, starting in each month from January 2019 to January 2020, the average error is 2.6%, against 3.0% with last year's growth and 2.5% with the CAGR. The tests do not show that the model is better than a simple growth rule.
 
 ---
 
@@ -93,18 +97,18 @@ The dashboard shows a 12-month forecast, in which each month builds on the forec
 
 | Month | Revenue Forecast (Rs.) |
 |-------|------------------------|
-| 2021-01 | 78,818,123 |
-| 2021-02 | 75,186,783 |
-| 2021-03 | 85,011,643 |
-| 2021-04 | 88,089,938 |
-| 2021-05 | 93,214,036 |
-| 2021-06 | 93,143,867 |
-| 2021-07 | 96,663,848 |
-| 2021-08 | 88,319,677 |
-| 2021-09 | 87,748,539 |
-| 2021-10 | 85,859,667 |
-| 2021-11 | 87,701,311 |
-| 2021-12 | 80,561,209 |
+| 2021-01 | 66,539,626 |
+| 2021-02 | 67,224,999 |
+| 2021-03 | 89,037,366 |
+| 2021-04 | 101,304,655 |
+| 2021-05 | 109,622,373 |
+| 2021-06 | 115,895,910 |
+| 2021-07 | 126,974,889 |
+| 2021-08 | 111,749,637 |
+| 2021-09 | 101,600,964 |
+| 2021-10 | 96,045,191 |
+| 2021-11 | 100,937,023 |
+| 2021-12 | 75,833,992 |
 
 ---
 
@@ -128,6 +132,8 @@ print(forecast)
 ### Retraining the Model
 
 ```python
+import sys
+sys.path.insert(0, 'src')
 from data.load_data import load_config, load_macro_ip_data, load_macro_msi_data
 from models.forecasting import AuroraRevenueForecaster
 import pandas as pd
@@ -149,11 +155,11 @@ forecaster.save('models/revenue_forecaster.pkl')
 
 1. **Strong Seasonality**: The data exhibits clear annual seasonality with peaks in mid-year (June-August) and troughs in early year (January-February) and year-end (December). The Seasonal Naive-12 baseline's strong performance confirms this pattern.
 
-2. **Macro Features Included**: Industrial Production Index (IPMAN) and Manufacturers' Shipments (AMTMVS) are included as features. Feature importance shows these among the predictors, though lag features dominate.
+2. **Macro Features Included**: Industrial Production Index (IPMAN) and Manufacturers' Shipments (AMTMVS) are included as features. Together they carry about 3% of the model's importance.
 
-3. **Last Year's Month Dominates**: `revenue_lag_12` (0.41) and `quantity_lag_12` (0.37) carry most of the model's importance. Quantity is revenue divided by the assumed price, so both hold the same signal.
+3. **The Model Mostly Repeats the Latest Growth**: `revenue_roll_mean_12` (0.53) and `year` (0.40) carry most of the model's importance. Both tell the model which year it is, and a new year looks like the latest one it knows. It forecast 5% growth for 2019 (2018 grew 4%), 8% for 2020 (2019 grew 8%) and 5% for 2021 (2020 grew 4%). The season itself comes from last year's month, which the predicted growth is multiplied by.
 
-4. **Production-Ready**: The `AuroraRevenueForecaster` class provides a complete interface for training, saving, loading, and rolling multi-step forecasting.
+4. **One Class for Everything**: The `AuroraRevenueForecaster` class provides a complete interface for training, saving, loading, and rolling multi-step forecasting.
 
 ---
 
@@ -171,14 +177,15 @@ In December 2026, found that the inputs for future months did not match the trai
 
 The 2021 forecast came out 24% below 2020, mostly because of the zeros.
 
-**Fix**: Future rows now come from `build_forecasting_features()`, the function that builds the training rows, and notebook 03 uses the forecaster class. The 12-month error fell from 22% to 6% in the 2019 test and from 22% to 12% in the 2020 test. `python tests/test_forecasting.py` checks that forecast rows match training rows and that the saved files hold the current forecast.
+**Fix**: Future rows now come from `build_forecasting_features()`, the function that builds the training rows, and notebook 03 uses the forecaster class. The 12-month error fell from 22% to 6% in the 2019 test and from 22% to 12% in the 2020 test.
+
+After that fix the 2021 forecast was still 6% below 2020, for two reasons. The model learned only from 2017 and 2018, and it learned revenue, so it could not go above the highest month it had seen. It now learns from 2017 to 2020, and it learns growth over the same month of last year. The 12-month error fell to 3.3% (2019) and 3.6% (2020), and the 2021 forecast is 5% above 2020. `python tests/test_forecasting.py` checks that forecast rows match training rows (without macro data, whose last known value is kept for the future) and that the saved files hold the current forecast.
 
 ---
 
 ## Next Steps
 
-- **Phase 7**: Dashboard Integration – Incorporate forecasts and liquidity risk into Streamlit
-- **Ensemble Option**: Consider blending GB forecasts with Seasonal Naive-12 for improved accuracy
+- **Ensemble Option**: Consider blending the forecast with the simple growth rule for improved accuracy
 - **Model Monitoring**: Track forecast accuracy over time as new data becomes available
 
 ---
@@ -274,9 +281,7 @@ With the current working capital assumptions:
 
 ### Sensitivity
 
-To move from "At Risk" to "Safe", AUM would need to:
-1. **Increase gross margin** from 30% to ~35%, OR
-2. **Reduce CCC** from 65 to ~37 days (e.g., by reducing DSO from 45 to 25 days)
+To move from "At Risk" to "Safe", AUM would need to **increase gross margin** from 30% to about 34%. A shorter CCC alone is not enough: the operating cash margin (0.15) equals the Safe threshold, so the CCC would have to fall from 65 to 0 days.
 
 ---
 
@@ -288,7 +293,7 @@ To move from "At Risk" to "Safe", AUM would need to:
 
 3. **Revenue Independence**: In this rule-based model, revenue level does not affect the risk label—only the operating_cash_flow varies with revenue.
 
-4. **Production-Ready**: The `LiquidityRiskClassifier` class provides a simple interface for scoring new data.
+4. **Reusable**: The `LiquidityRiskClassifier` class provides a simple interface for scoring new data.
 
 ---
 

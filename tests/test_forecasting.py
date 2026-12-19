@@ -22,16 +22,16 @@ SALES = pd.read_csv(ROOT / "data/interim/monthly_sales.csv", parse_dates=["year_
 IP, MSI = load_macro_ip_data(CONFIG), load_macro_msi_data(CONFIG)
 
 
-def forecast(sales=SALES, ip=IP, msi=MSI):
-    return AuroraRevenueForecaster(CONFIG).fit(sales, ip, msi).predict()["revenue_forecast"].values
+def forecast(sales=SALES, ip=IP, msi=MSI, **kind):
+    return AuroraRevenueForecaster(CONFIG, **kind).fit(sales, ip, msi).predict()["revenue_forecast"].values
 
 
 def test_future_rows_match_training_rows():
-    """A forecast one month ahead must equal the model's prediction on that month's training row."""
+    """A forecast one month ahead must equal the prediction on that month's training row."""
     rows = build_forecasting_features(SALES).set_index("month")
     for month in pd.date_range("2019-01-01", "2020-12-01", freq="MS"):
         forecaster = AuroraRevenueForecaster(CONFIG).fit(SALES[SALES["year_month"] < month])
-        expected = forecaster.model.predict(rows.loc[[month], forecaster.feature_cols])[0]
+        expected = forecaster._predict_revenue(forecaster.model, rows.loc[[month]]).iloc[0]
         got = forecaster.predict(1)["revenue_forecast"].iloc[0]
         assert np.isclose(got, expected), f"{month:%Y-%m}: forecast {got:,.0f}, training row gives {expected:,.0f}"
 
@@ -43,13 +43,28 @@ def test_macro_values_after_the_last_sale_are_not_used():
     assert np.allclose(forecast(), cut), "later macro values change the forecast"
 
 
+def test_error_one_month_ahead():
+    """docs/walkthrough.md quotes this error. It would be far lower if the model had seen the tested months."""
+    error = AuroraRevenueForecaster(CONFIG).fit(SALES, IP, MSI).get_validation_metrics()["MAPE"]
+    assert abs(error - 3.2) < 0.5, f"the error is now {error:.1f}%, not 3.2%"
+
+
 def test_error_over_twelve_months():
-    """docs/walkthrough.md quotes these errors; the dashboard shows the one for 2020."""
+    """docs/walkthrough.md quotes these errors; the README and the dashboard show their average."""
     year = SALES["year_month"].dt.year
-    for tested, quoted in ((2019, 6.3), (2020, 12.4)):
-        actual = SALES.loc[year == tested, "total_revenue"].values
-        error = np.mean(np.abs(actual - forecast(SALES[year < tested])) / actual) * 100
-        assert abs(error - quoted) < 0.5, f"{tested}: the error is now {error:.1f}%, not {quoted}%"
+    sales = {y: SALES.loc[year == y, "total_revenue"].values for y in (2016, 2017, 2018, 2019, 2020)}
+    for tested, gb, rf, rule, cagr, naive in ((2019, 3.3, 3.6, 3.7, 1.0, 7.8), (2020, 3.6, 4.2, 4.4, 5.1, 3.7)):
+        known, last = SALES[year < tested], sales[tested - 1]
+        for name, quoted, guess in (("Gradient Boosting", gb, forecast(known)), ("Random Forest", rf, forecast(known, model_type="random_forest")),
+                                    ("Last year's growth", rule, last * last.sum() / sales[tested - 2].sum()),
+                                    ("CAGR", cagr, last * (last.sum() / sales[2016].sum()) ** (1 / (tested - 2017))), ("Seasonal Naive-12", naive, last)):
+            error = np.mean(np.abs(sales[tested] - guess) / sales[tested]) * 100
+            assert abs(error - quoted) < 0.5, f"{name} {tested}: the error is now {error:.1f}%, not {quoted}%"
+
+
+def test_the_peak_grows():
+    """Trees cannot go above the highest value they learned: with revenue as the target July fell below last July."""
+    assert forecast()[6] > SALES["total_revenue"].max()
 
 
 def test_saved_files_hold_the_current_forecast():

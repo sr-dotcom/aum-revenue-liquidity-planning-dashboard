@@ -1,7 +1,7 @@
 """
 forecasting.py
 --------------
-Production-ready revenue forecasting class for Aurora Utensils Manufacturing.
+Revenue forecasting class for Aurora Utensils Manufacturing.
 
 This module provides:
 - AuroraRevenueForecaster: Main forecasting class with fit/predict interface
@@ -97,6 +97,20 @@ class AuroraRevenueForecaster:
         else:
             raise ValueError(f"Unknown model_type: {self.model_type}")
     
+    def _fit_model(self, df: pd.DataFrame):
+        """
+        Fit a model on growth: revenue divided by revenue of the same month last year.
+        
+        Trees cannot forecast above the highest value they have learned from,
+        and revenue grows every year, while growth stays in the same range.
+        Needs revenue above zero in every month.
+        """
+        return self._create_model().fit(df[self.feature_cols], df['revenue'] / df['revenue_lag_12'])
+    
+    def _predict_revenue(self, model, df: pd.DataFrame) -> pd.Series:
+        """Forecast growth and turn it back into revenue."""
+        return model.predict(df[self.feature_cols]) * df['revenue_lag_12']
+    
     def _build_features(self, df_monthly: pd.DataFrame, 
                         df_ip: pd.DataFrame = None,
                         df_msi: pd.DataFrame = None) -> pd.DataFrame:
@@ -112,6 +126,9 @@ class AuroraRevenueForecaster:
         """
         Fit the forecaster on monthly sales data.
         
+        The validation metrics come from a model that has not seen the months
+        from valid_start_date on. The forecast model then learns from every month.
+        
         Parameters
         ----------
         df_monthly : pd.DataFrame
@@ -121,7 +138,7 @@ class AuroraRevenueForecaster:
         df_msi : pd.DataFrame, optional
             Manufacturers' Shipments data.
         valid_start_date : str, optional
-            Date to split train/validation. Default: '2019-01-01'
+            First month of the validation period. Default: '2019-01-01'
         
         Returns
         -------
@@ -139,33 +156,28 @@ class AuroraRevenueForecaster:
         df_clean = df_features.dropna().copy()
         
         # Store history for future predictions
-        self._history = df_clean.copy()
+        self._history = df_features.copy()
         
         # Split train/validation
         from data.make_features import split_time_series
         train_df, valid_df = split_time_series(df_clean, valid_start_date)
         
-        # Define features and target
+        # Define features
         self.feature_cols = [c for c in df_clean.columns if c not in ['month', 'revenue']]
-        target_col = 'revenue'
         
-        X_train = train_df[self.feature_cols]
-        y_train = train_df[target_col]
-        X_valid = valid_df[self.feature_cols]
-        y_valid = valid_df[target_col]
-        
-        # Create and fit model
-        self.model = self._create_model()
-        self.model.fit(X_train, y_train)
-        
-        # Calculate validation metrics, if there are months to validate on
-        if len(valid_df) > 0:
-            y_pred = self.model.predict(X_valid)
+        # Calculate validation metrics, if there are months to train and to validate on
+        self._validation_metrics = None
+        if len(train_df) > 0 and len(valid_df) > 0:
+            y_valid = valid_df['revenue']
+            y_pred = self._predict_revenue(self._fit_model(train_df), valid_df)
             self._validation_metrics = {
                 'MAE': mean_absolute_error(y_valid, y_pred),
                 'RMSE': np.sqrt(mean_squared_error(y_valid, y_pred)),
                 'MAPE': np.mean(np.abs((y_valid - y_pred) / y_valid.replace(0, np.nan))) * 100
             }
+        
+        # The forecast model learns from every month
+        self.model = self._fit_model(df_clean)
         
         self.is_fitted = True
         return self
@@ -219,7 +231,7 @@ class AuroraRevenueForecaster:
             if has_quantity:
                 rows['total_quantity'] = rows['revenue'] * units_per_rupee
             features = self._build_features(rows, df_ip, df_msi)
-            rows.loc[i, 'revenue'] = self.model.predict(features.loc[[i], self.feature_cols])[0]
+            rows.loc[i, 'revenue'] = self._predict_revenue(self.model, features.loc[[i]]).iloc[0]
 
         forecast = rows.loc[len(self._history):, ['month', 'revenue']].reset_index(drop=True)
         return forecast.rename(columns={'revenue': 'revenue_forecast'})
@@ -227,7 +239,7 @@ class AuroraRevenueForecaster:
     def get_validation_metrics(self) -> Dict[str, float]:
         """Get validation metrics from training."""
         if self._validation_metrics is None:
-            raise RuntimeError("No validation metrics available. Call fit() first.")
+            raise RuntimeError("No validation metrics: call fit() with months before and after valid_start_date.")
         return self._validation_metrics
     
     def get_feature_importance(self) -> pd.DataFrame:
